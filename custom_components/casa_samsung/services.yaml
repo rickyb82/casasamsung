@@ -1,0 +1,26 @@
+send_command:
+  name: Invia un comando Samsung
+  description: Esegue una volta un comando dichiarato dal dispositivo e aggiorna lo stato.
+  target:
+    entity:
+      integration: casa_samsung
+  fields:
+    command_id:
+      name: Comando
+      description: Identificativo presente nell’attributo available_commands dell’entità.
+      required: true
+      example: main/refresh/refresh
+      selector:
+        text:
+    arguments:
+      name: Argomenti
+      description: Elenco ordinato degli argomenti del comando. Usa un elenco vuoto per i comandi senza argomenti.
+      default: []
+      selector:
+        object:
+get_commands:
+  name: Leggi il catalogo dei comandi
+  description: Restituisce tutti i comandi e gli schemi degli argomenti dichiarati dal dispositivo.
+  target:
+    entity:
+      integration: casa_samsung

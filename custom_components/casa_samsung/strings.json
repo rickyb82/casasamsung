@@ -1,0 +1,52 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a Samsung home",
+        "description": "Choose the add-on already connected to your Samsung account.",
+        "data": {
+          "bridge": "Casa Samsung add-on"
+        }
+      },
+      "address": {
+        "title": "Find Casa Samsung",
+        "description": "Install and start the Casa Samsung add-on, then retry. The address is normally detected automatically.",
+        "data": {
+          "base_url": "Add-on address"
+        }
+      },
+      "location": {
+        "title": "Choose a Samsung home",
+        "description": "The homes come from your Samsung account. Devices and published entities in the selected home will be discovered automatically.",
+        "data": {
+          "location_id": "Home"
+        }
+      },
+      "addon": {
+        "title": "Install the Casa Samsung add-on",
+        "description": "Open the [app store](/config/apps), add the [rickyb82/casasamsung repository](https://github.com/rickyb82/casasamsung), then install and start Casa Samsung. Return here and continue to retry discovery. The add-on manages your Samsung session inside Home Assistant.",
+        "data": {
+          "manual_address": "Advanced options · enter an address manually"
+        }
+      }
+    },
+    "progress": {
+      "pair": "Open [Accesso Samsung]({login_url}) in Home Assistant and approve the pairing request with code **{code}**. This screen will continue automatically.",
+      "login": "Open [Accesso Samsung]({login_url}) and complete Samsung sign-in in the add-on's browser. The session will be saved inside Home Assistant. This screen will continue automatically."
+    },
+    "error": {
+      "cannot_connect": "The Casa Samsung add-on is unavailable. Check that it is installed and running.",
+      "invalid_address": "Enter the add-on's HTTP or HTTPS base address."
+    },
+    "abort": {
+      "cannot_connect": "The Casa Samsung add-on could not complete the request. Retry after checking the add-on.",
+      "pairing_failed": "Pairing was not completed. Open the add-on and restart configuration.",
+      "login_incomplete": "Samsung sign-in was not completed. You can restart configuration after signing in.",
+      "all_homes_configured": "All Samsung homes available through this add-on have already been added.",
+      "invalid_home": "This Samsung home is no longer available.",
+      "wrong_addon": "This address belongs to a different Casa Samsung add-on.",
+      "reauth_successful": "The session is active again. Connected Samsung homes have been reloaded.",
+      "already_configured": "This Samsung home has already been added."
+    }
+  }
+}

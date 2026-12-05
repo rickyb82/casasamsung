@@ -1,0 +1,52 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Aggiungi una casa Samsung",
+        "description": "Scegli l’add-on già collegato al tuo Samsung account.",
+        "data": {
+          "bridge": "Add-on Casa Samsung"
+        }
+      },
+      "address": {
+        "title": "Trova Casa Samsung",
+        "description": "Installa e avvia l’add-on Casa Samsung, poi riprova. Normalmente l’indirizzo viene rilevato automaticamente.",
+        "data": {
+          "base_url": "Indirizzo dell’add-on"
+        }
+      },
+      "location": {
+        "title": "Scegli una casa Samsung",
+        "description": "Le case provengono dal tuo Samsung account. I dispositivi e le entità pubblicate della casa selezionata saranno aggiunti automaticamente.",
+        "data": {
+          "location_id": "Casa"
+        }
+      },
+      "addon": {
+        "title": "Installa l’add-on Casa Samsung",
+        "description": "Apri lo [store delle app](/config/apps), aggiungi il repository [rickyb82/casasamsung](https://github.com/rickyb82/casasamsung), quindi installa e avvia Casa Samsung. Torna qui e prosegui per cercarlo di nuovo. La sessione Samsung viene gestita dall’add-on dentro Home Assistant.",
+        "data": {
+          "manual_address": "Opzioni avanzate · inserisci un indirizzo manualmente"
+        }
+      }
+    },
+    "progress": {
+      "pair": "Apri [Accesso Samsung]({login_url}) dentro Home Assistant e approva la richiesta con codice **{code}**. Questa schermata prosegue automaticamente.",
+      "login": "Apri [Accesso Samsung]({login_url}) e completa il login nella pagina Samsung dell’add-on. La sessione viene salvata dentro Home Assistant. Questa schermata prosegue automaticamente."
+    },
+    "error": {
+      "cannot_connect": "L’add-on Casa Samsung non è raggiungibile. Verifica che sia installato e avviato.",
+      "invalid_address": "Inserisci l’indirizzo HTTP o HTTPS dell’add-on."
+    },
+    "abort": {
+      "cannot_connect": "L’add-on Casa Samsung non ha completato la richiesta. Controlla l’add-on e riprova.",
+      "pairing_failed": "Associazione non completata. Apri l’add-on e riavvia la configurazione.",
+      "login_incomplete": "Accesso Samsung non completato. Puoi riavviare la configurazione dopo il login.",
+      "all_homes_configured": "Tutte le case Samsung disponibili in questo add-on sono già state aggiunte.",
+      "invalid_home": "Questa casa Samsung non è più disponibile.",
+      "wrong_addon": "Questo indirizzo appartiene a un altro add-on Casa Samsung.",
+      "reauth_successful": "La sessione è di nuovo attiva. Le case Samsung collegate sono state ricaricate.",
+      "already_configured": "Questa casa Samsung è già stata aggiunta."
+    }
+  }
+}

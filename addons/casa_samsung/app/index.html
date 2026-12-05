@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="it">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Accesso Samsung</title>
+<style>
+  body { margin:0; font:16px system-ui,sans-serif; color:#192c38; background:#f4f7fa }
+  header { padding:18px 24px; display:flex; gap:20px; align-items:center; flex-wrap:wrap }
+  h1 { font-size:22px; margin:0 } p { margin:4px 0 }
+  button { border:0; border-radius:8px; padding:11px 16px; background:#0964bf; color:white; cursor:pointer; font:inherit }
+  #pair { margin:0 24px 16px; padding:16px; background:#fff; border-radius:10px }
+  iframe { display:block; width:100%; height:calc(100vh - 100px); border:0; background:#fff }
+  #error { color:#b02027 }
+</style>
+<header>
+  <div><h1>Accesso Samsung</h1><p id="status">Verifica della sessione…</p></div>
+  <button id="open">Apri accesso Samsung</button>
+  <span id="error" role="status"></span>
+</header>
+<section id="pair" hidden>
+  <p id="pairText"></p><button id="approve">Approva Home Assistant</button>
+</section>
+<iframe id="browser" title="Browser Samsung dell’add-on"></iframe>
+<script>
+const csrf='__CSRF__';
+const base=new URL('.',location.href).pathname;
+document.querySelector('#browser').src='novnc/vnc.html?autoconnect=1&resize=remote&path='+encodeURIComponent(base+'websockify');
+async function post(path) {
+  const response=await fetch(path,{method:'POST',headers:{'X-Casa-CSRF':csrf}});
+  if(!response.ok) throw Error('Operazione non riuscita. Riprova.');
+}
+async function update() {
+  try {
+    const response=await fetch('ui/status',{cache:'no-store'});
+    if(!response.ok) throw Error('Verifica della sessione non disponibile.');
+    const state=await response.json();
+    document.querySelector('#status').textContent=state.authenticated?'Sessione attiva. Puoi tornare alla configurazione di Home Assistant.':'Completa l’accesso nella pagina Samsung qui sotto.';
+    document.querySelector('#pair').hidden=!state.pairing;
+    if(state.pairing)document.querySelector('#pairText').textContent='Richiesta di '+state.pairing.name+' · codice '+state.pairing.code+'. Confrontalo con Home Assistant prima di approvare.';
+    document.querySelector('#error').textContent='';
+  } catch(error) { document.querySelector('#error').textContent=error.message; }
+}
+document.querySelector('#open').onclick=()=>post('ui/open-login').catch(e=>document.querySelector('#error').textContent=e.message);
+document.querySelector('#approve').onclick=()=>post('ui/approve').then(update).catch(e=>document.querySelector('#error').textContent=e.message);
+update();setInterval(update,5000);
+</script>
+</html>

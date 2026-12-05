@@ -1,0 +1,53 @@
+# Casa Samsung per Home Assistant
+
+Questa integrazione usa una sessione Samsung propria di Home Assistant, gestita da un add-on con browser interattivo. La pagina di accesso viene mostrata attraverso Ingress. Il lavoro già verificato nell’app Casa Samsung viene riutilizzato per leggere lo stato, caricare i cataloghi dei comandi e inviare le richieste con il parametro CSRF del sito.
+
+La destinazione è Home Assistant OS o Supervised su ARM64 o AMD64. L’add-on viene compilato per l’architettura dell’host. Il controllo attuale richiede Internet e funziona mentre il Mac è spento.
+
+## Installazione con HACS
+
+1. In HACS aggiungi `https://github.com/rickyb82/casasamsung` come repository personalizzato di tipo **Integrazione**, scarica **Casa Samsung** e riavvia Home Assistant.
+2. In **Impostazioni → App → Store** di Home Assistant aggiungi lo stesso repository `https://github.com/rickyb82/casasamsung`, installa **Casa Samsung** e avvia l’add-on. Il repository contiene sia l’integrazione sia l’add-on con il browser. Per un’installazione manuale, copia `custom_components/casa_samsung` nella cartella `custom_components` della configurazione Home Assistant.
+3. Apri l’integrazione **Casa Samsung** rilevata dal sistema. In alternativa usa **Impostazioni → Dispositivi e servizi → Aggiungi integrazione → Casa Samsung**. Il flusso cerca l’add-on installato tramite Supervisor e usa il suo indirizzo effettivo.
+4. Confronta il codice mostrato nella configurazione con quello in **Accesso Samsung**, quindi approva l’associazione nell’add-on.
+5. Completa il normale login nella pagina Samsung visualizzata dentro Home Assistant. La configurazione riprende automaticamente e mostra le case del tuo account.
+6. Scegli una casa. Per aggiungerne un’altra, aggiungi di nuovo l’integrazione e seleziona il collegamento già autorizzato.
+
+Ogni casa rileva automaticamente tutti i dispositivi Samsung accessibili. I climatizzatori ricevono entità climate. Frigorifero e congelatore ricevono sensori delle temperature e delle porte per ciascun vano, impostazioni numeriche con i limiti pubblicati, interruttori delle funzioni dichiarate e i comandi disponibili. Anche gli altri apparecchi ricevono sensori e controlli in base alle loro funzioni.
+
+L’integrazione espone sensori, sensori binari, interruttori, numeri, selezioni e pulsanti. Gli attributi tecnici e i dati strutturati sono normalmente disabilitati nel registro entità. Componenti e funzioni segnalati come disabilitati dal dispositivo vengono esclusi. Password, token e valori opachi riservati vengono redatti. Un dispositivo offline viene segnato come non disponibile, conservando lo storico delle letture precedenti.
+
+## Comandi avanzati
+
+I comandi standard sono disponibili nelle entità climate e nei controlli generati per ciascun dispositivo. L’azione `casa_samsung.get_commands` restituisce il catalogo completo, gli schemi degli argomenti e la disponibilità dei comandi per il dispositivo delle entità selezionate. L’azione `casa_samsung.send_command` esegue un comando di quel catalogo. Queste azioni funzionano con le entità di tutte le piattaforme Casa Samsung.
+
+Esempio per richiedere un aggiornamento dello stato di una stanza.
+
+```yaml
+action: casa_samsung.send_command
+target:
+  entity_id: climate.cucina
+data:
+  command_id: main/refresh/refresh
+  arguments: []
+```
+
+Ogni comando viene inviato una volta. Una risposta Samsung `COMPLETED`, `ACCEPTED` o `PENDING` viene conservata nell’attributo `last_command_receipt`. Dopo l’invio Home Assistant rilegge lo stato. In caso di timeout o esito sconosciuto, rileggi lo stato prima di ripetere l’azione.
+
+## Sessione e notifiche
+
+L’add-on salva i cookie assegnati al proprio browser in `/data/session.json` con permessi 0600. Prima della prima navigazione ripristina i cookie ancora validi mantenendo dominio, percorso, scadenza, Secure, HttpOnly e SameSite. La cartella del browser è persistente. Le credenziali di collegamento tra integrazione e add-on vengono scambiate durante l’approvazione del codice e salvate nella configurazione Home Assistant.
+
+Quando il sito richiede nuovamente l’accesso, compare una notifica persistente **Casa Samsung · accesso richiesto** e si apre il flusso di autenticazione dell’integrazione. Il login avviene nella stessa pagina Ingress. Le interruzioni di rete rendono temporaneamente indisponibili le entità.
+
+## Sostituzione dell’integrazione esistente
+
+Configura e verifica le case in Casa Samsung prima di rimuovere i collegamenti SmartThings precedenti. Gli identificativi delle nuove entità possono ricevere un suffisso se i nomi sono già occupati. Prima di rimuovere le vecchie entità, confronta schede e automazioni e applica i nomi desiderati dal registro entità. Questo pacchetto contiene il nuovo dominio `casa_samsung` e conserva le configurazioni preesistenti durante l’installazione.
+
+## Verifiche
+
+Il container ARM64 è stato costruito e avviato sul Mac. Sono state verificate le API di associazione e autenticazione, la richiesta di login Samsung e la connessione noVNC al browser. La pagina Samsung è stata controllata nell’interfaccia dell’add-on. È stato corretto anche un problema dei lock Chromium che impediva di riusare il profilo dopo la ricreazione del container.
+
+La suite Python su Home Assistant Core 2026.12.0 comprende 33 test per selezione dinamica delle case, stati e comandi climate, errori HTTP, ricevute dei comandi e invio singolo, salvataggio privato del file, notifiche di nuova autenticazione e isolamento del websocket noVNC dalle richieste cross-site. L’estensione ai dispositivi è stata verificata anche con il riscontro reale del frigorifero, includendo temperature, porte, limiti dei vani, componenti disabilitati e controllo delle fabbriche di entità dopo nuovi aggiornamenti. I dati del riscontro restano nei file di lavoro locali. L’accesso reale Samsung e la rilettura dopo il riavvio dell’add-on devono essere confermati sull’installazione Home Assistant con l’account dell’utente. Il contenitore di prova usa un profilo browser proprio.
+
+[Entità climate di Home Assistant](https://contributors.home-assistant.io/core/entities/climate/) · [Configurazione e autenticazione delle integrazioni](https://contributors.home-assistant.io/core/integrations/config-flow/)
