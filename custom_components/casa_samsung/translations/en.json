@@ -28,6 +28,14 @@
         "data": {
           "manual_address": "Advanced options · enter an address manually"
         }
+      },
+      "login_retry": {
+        "title": "Retry the session check",
+        "description": "The session check did not complete in time. Check [Samsung sign-in]({login_url}) and continue to retry with the same session. If the page says the session is active, return here without signing in again."
+      },
+      "location_retry": {
+        "title": "Retry loading homes",
+        "description": "The list of homes could not be loaded. Continue to retry with the approved connection. The Samsung session stays in the add-on browser."
       }
     },
     "progress": {

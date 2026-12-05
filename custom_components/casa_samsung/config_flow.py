@@ -153,8 +153,12 @@ class SamsungConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 description_placeholders={"login_url": self._login_url()})
         try:
             self.progress.result()
+        except PairingRequired:
+            self.progress = None
+            return self.async_show_progress_done(next_step_id="pair")
         except (ApiError, TimeoutError):
-            return self.async_abort(reason="login_incomplete")
+            self.progress = None
+            return self.async_show_progress_done(next_step_id="login_retry")
         self.progress = None
         if self.reauth_entry:
             await self.finish_reauth()
@@ -164,19 +168,34 @@ class SamsungConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def wait_login(self):
         deadline = monotonic() + 900
         while monotonic() < deadline:
-            data = await self.api.request("GET", "/v1/session")
-            if data.get("authenticated") is True:
-                return
-            await asyncio.sleep(3)
+            try:
+                async with asyncio.timeout(max(0, deadline - monotonic())):
+                    data = await self.api.request("GET", "/v1/session")
+                if data.get("authenticated") is True:
+                    return
+            except PairingRequired:
+                raise
+            except (ApiError, TimeoutError):
+                pass
+            await asyncio.sleep(min(3, max(0, deadline - monotonic())))
         raise TimeoutError
+
+    async def async_step_login_retry(self, user_input=None):
+        if user_input is not None:
+            return await self.async_step_login()
+        return self.async_show_form(step_id="login_retry", data_schema=vol.Schema({}),
+                                   description_placeholders={"login_url": self._login_url()})
 
     async def async_step_location(self, user_input=None):
         try:
             self.locations = await self.api.locations()
+        except PairingRequired:
+            return await self.async_step_pair()
         except SamsungLoginRequired:
             return await self.async_step_login()
         except ApiError:
-            return self.async_abort(reason="cannot_connect")
+            return self.async_show_form(step_id="location_retry", data_schema=vol.Schema({}),
+                                       errors={"base": "cannot_connect"})
         configured = {entry.data[CONF_LOCATION_ID] for entry in self._async_current_entries()
                       if entry.data.get(CONF_BRIDGE_ID) == self.info["id"]}
         choices = {row["id"]: row["name"] for row in self.locations if row["id"] not in configured}
@@ -195,6 +214,11 @@ class SamsungConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(step_id="location", data_schema=vol.Schema({
             vol.Required(CONF_LOCATION_ID): selector.SelectSelector(selector.SelectSelectorConfig(
                 options=[{"value": key, "label": name} for key, name in choices.items()]))}))
+
+    async def async_step_location_retry(self, user_input=None):
+        if user_input is not None:
+            return await self.async_step_location()
+        return self.async_show_form(step_id="location_retry", data_schema=vol.Schema({}))
 
     async def async_step_reauth(self, entry_data):
         self.reauth_entry = self._get_reauth_entry()

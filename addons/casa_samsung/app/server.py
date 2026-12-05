@@ -66,7 +66,7 @@ class Server:
 
     async def info(self, request):
         return web.json_response({"id": self.settings["id"], "name": "Casa Samsung",
-                                  "version": "1.0.1", "requires_internet": True,
+                                  "version": "1.0.2", "requires_internet": True,
                                   "transport": "smartthings_web", "login_path": self.login_path})
 
     async def pair_start(self, request):
@@ -74,7 +74,7 @@ class Server:
         self.pair_attempts = [stamp for stamp in self.pair_attempts if stamp > now - 300]
         if len(self.pair_attempts) >= 5:
             return web.json_response({"error": "Riprova l’associazione tra cinque minuti."}, status=429)
-        if self.pending and self.pending["expires"] > now:
+        if self.pending and self.pending["expires"] > now and not self.pending["token"]:
             return web.json_response({"error": "Un’associazione è già in attesa nell’add-on."}, status=409)
         data = await request.json()
         name = data.get("name", "Home Assistant")

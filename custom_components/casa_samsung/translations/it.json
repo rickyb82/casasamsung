@@ -28,6 +28,14 @@
         "data": {
           "manual_address": "Opzioni avanzate · inserisci un indirizzo manualmente"
         }
+      },
+      "login_retry": {
+        "title": "Riprova la verifica della sessione",
+        "description": "La verifica non è stata completata entro il tempo previsto. Controlla [Accesso Samsung]({login_url}) e prosegui per riprovare con la stessa sessione. Se la pagina indica Sessione attiva, puoi tornare qui senza ripetere il login."
+      },
+      "location_retry": {
+        "title": "Riprova il caricamento delle case",
+        "description": "La richiesta delle case non è stata completata. Prosegui per riprovare con il collegamento già approvato. La sessione Samsung rimane nel browser dell’add-on."
       }
     },
     "progress": {

@@ -9,7 +9,7 @@ import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urljoin, urlsplit
 
 from playwright.async_api import async_playwright
 
@@ -178,13 +178,20 @@ class SamsungBrowser:
                 raise WebsiteError("Paginazione circolare del sito Samsung.")
             visited.add(path)
             response = await self._request(path)
-            if not isinstance(response.get("items"), list):
+            if not isinstance(response, dict) or not isinstance(response.get("items"), list):
                 raise WebsiteError("Elenco Samsung illeggibile.")
             items.extend(response["items"])
-            link = response.get("_links", {}).get("next", {}).get("href")
+            links = response.get("_links") or {}
+            next_page = links.get("next") if isinstance(links, dict) else None
+            if next_page is not None and not isinstance(next_page, dict):
+                raise WebsiteError("Paginazione Samsung illeggibile.")
+            link = (next_page or {}).get("href")
+            current_path = path
             path = None
             if link:
-                url = urlsplit(link)
+                if not isinstance(link, str):
+                    raise WebsiteError("Indirizzo di paginazione inatteso.")
+                url = urlsplit(urljoin(ORIGIN + current_path, link))
                 if url.netloc and url.netloc not in ("my.smartthings.com", "api.smartthings.com"):
                     raise WebsiteError("Indirizzo di paginazione inatteso.")
                 suffix = url.path.removeprefix("/advanced/cupcake-api/api/").removeprefix("/v1/").lstrip("/")
