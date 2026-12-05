@@ -17,6 +17,14 @@ Ogni casa rileva automaticamente tutti i dispositivi Samsung accessibili. I clim
 
 L’integrazione espone sensori, sensori binari, interruttori, numeri, selezioni e pulsanti. Gli attributi tecnici e i dati strutturati sono normalmente disabilitati nel registro entità. Componenti e funzioni segnalati come disabilitati dal dispositivo vengono esclusi. Password, token e valori opachi riservati vengono redatti. Un dispositivo offline viene segnato come non disponibile, conservando lo storico delle letture precedenti.
 
+## Cambio modalità e temperatura
+
+La versione 1.0.3 dell’integrazione contiene la correzione del cambio modalità da spento. Invia prima il comando di accensione e poi quello della modalità richiesta. Quando il dispositivo è già acceso, viene inviata solo la modalità. Ogni comando viene eseguito una volta e gli eventuali errori interrompono la sequenza.
+
+La temperatura impostata viene applicata quando il climatizzatore è in una modalità che gestisce il setpoint, come riscaldamento o raffrescamento. In sola ventilazione il dispositivo può mantenere il valore memorizzato. L’impostazione della temperatura e della velocità non aggiunge un comando di accensione.
+
+Questo pacchetto contiene l’integrazione **1.0.3** e l’add-on **1.0.2**. L’aggiornamento della sola integrazione conserva il browser e la sessione dell’add-on già installato.
+
 ## Comandi avanzati
 
 I comandi standard sono disponibili nelle entità climate e nei controlli generati per ciascun dispositivo. L’azione `casa_samsung.get_commands` restituisce il catalogo completo, gli schemi degli argomenti e la disponibilità dei comandi per il dispositivo delle entità selezionate. L’azione `casa_samsung.send_command` esegue un comando di quel catalogo. Queste azioni funzionano con le entità di tutte le piattaforme Casa Samsung.
@@ -51,6 +59,6 @@ Configura e verifica le case in Casa Samsung prima di rimuovere i collegamenti S
 
 Il container ARM64 è stato costruito e avviato sul Mac. Sono state verificate le API di associazione e autenticazione, la richiesta di login Samsung e la connessione noVNC al browser. La pagina Samsung è stata controllata nell’interfaccia dell’add-on. È stato corretto anche un problema dei lock Chromium che impediva di riusare il profilo dopo la ricreazione del container.
 
-La suite Python su Home Assistant Core 2026.12.0 comprende 43 test per selezione dinamica delle case, stati e comandi climate, errori HTTP, ricevute dei comandi e invio singolo, salvataggio privato del file, notifiche di nuova autenticazione e isolamento del websocket noVNC dalle richieste cross-site. L’estensione ai dispositivi è stata verificata anche con il riscontro reale del frigorifero, includendo temperature, porte, limiti dei vani, componenti disabilitati e controllo delle fabbriche di entità dopo nuovi aggiornamenti. I dati del riscontro restano nei file di lavoro locali. L’accesso reale Samsung e la rilettura dopo il riavvio dell’add-on devono essere confermati sull’installazione Home Assistant con l’account dell’utente. Il contenitore di prova usa un profilo browser proprio.
+La suite Python su Home Assistant Core 2026.12.0 comprende 50 test per selezione dinamica delle case, stati e comandi climate, errori HTTP, ricevute dei comandi e invio singolo, salvataggio privato del file, notifiche di nuova autenticazione e isolamento del websocket noVNC dalle richieste cross-site. L’estensione ai dispositivi è stata verificata anche con il riscontro reale del frigorifero, includendo temperature, porte, limiti dei vani, componenti disabilitati e controllo delle fabbriche di entità dopo nuovi aggiornamenti. I dati del riscontro restano nei file di lavoro locali. Sette test aggiuntivi riproducono un apparecchio che conferma il comando ma ignora i cambi modalità da spento, verificano l’ordine accensione-modalità e controllano gli errori senza ripetere i comandi. Nel collaudo operativo sono stati verificati cambio modalità e velocità a dispositivo acceso, impostazione della temperatura in riscaldamento e ripristino dello stato iniziale. Al primo utilizzo, completa l’accesso Samsung e verifica la rilettura dopo il riavvio dell’add-on sulla tua installazione Home Assistant. Il contenitore di prova usa un profilo browser proprio.
 
 [Entità climate di Home Assistant](https://contributors.home-assistant.io/core/entities/climate/) · [Configurazione e autenticazione delle integrazioni](https://contributors.home-assistant.io/core/integrations/config-flow/)

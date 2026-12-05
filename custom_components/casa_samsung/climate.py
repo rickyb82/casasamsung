@@ -151,9 +151,9 @@ class SamsungClimate(SamsungEntity, ClimateEntity):
             capability, command = ("thermostatMode", "setThermostatMode")
             if value == "wind":
                 value = "fanonly"
-        await self._send(capability, command, [value])
         if self.value("switch", "switch") == "off":
             await self.async_turn_on()
+        await self._send(capability, command, [value])
 
     async def async_set_temperature(self, **kwargs: Any) -> None:
         temperature = kwargs.get(ATTR_TEMPERATURE)

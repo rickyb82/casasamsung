@@ -1,13 +1,17 @@
 {
   "domain": "casa_samsung",
   "name": "Casa Samsung",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "config_flow": true,
   "documentation": "https://github.com/rickyb82/casasamsung",
   "issue_tracker": "https://github.com/rickyb82/casasamsung/issues",
   "integration_type": "hub",
   "iot_class": "cloud_polling",
-  "after_dependencies": ["hassio"],
+  "after_dependencies": [
+    "hassio"
+  ],
   "requirements": [],
-  "codeowners": ["@rickyb82"]
+  "codeowners": [
+    "@rickyb82"
+  ]
 }
