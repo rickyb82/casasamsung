@@ -58,9 +58,8 @@ class SamsungCoordinator(DataUpdateCoordinator[dict]):
                     except ApiError:
                         self.commands.pop(room_id, None)
             self.fetched_at = response["fetched_at"]
-            if self._login_reported:
-                persistent_notification.async_dismiss(self.hass, self.notification_id)
-                self._login_reported = False
+            persistent_notification.async_dismiss(self.hass, self.notification_id)
+            self._login_reported = False
             return rooms
         except SamsungLoginRequired as error:
             self.report_login()
