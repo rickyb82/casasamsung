@@ -66,7 +66,7 @@ class Server:
 
     async def info(self, request):
         return web.json_response({"id": self.settings["id"], "name": "Casa Samsung",
-                                  "version": "1.0.2", "requires_internet": True,
+                                  "version": "1.0.4", "requires_internet": True,
                                   "transport": "smartthings_web", "login_path": self.login_path})
 
     async def pair_start(self, request):
@@ -113,7 +113,24 @@ class Server:
         row = None
         if pending and pending["expires"] > time.monotonic() and not pending["token"]:
             row = {"name": pending["name"], "code": pending["code"]}
-        return web.json_response({"authenticated": await self.browser.session(), "pairing": row})
+        recovering = self.browser._recovery_task and not self.browser._recovery_task.done()
+        authenticated = self.browser.authenticated if recovering else await self.browser.session()
+        return web.json_response({"authenticated": authenticated, "pairing": row,
+                                  "recovery": self.browser.recovery_state,
+                                  "reason": self.browser.recovery_reason,
+                                  "credentials": self.browser.credentials_status()},
+                                 headers={"Cache-Control": "no-store"})
+
+    async def credentials(self, request):
+        data = await request.json()
+        if not isinstance(data.get("email"), str) or not isinstance(data.get("password"), str):
+            raise ValueError("Credenziali non valide")
+        await self.browser.save_credentials(data["email"], data["password"])
+        return web.json_response(self.browser.credentials_status(), headers={"Cache-Control": "no-store"})
+
+    async def clear_credentials(self, request):
+        await self.browser.clear_credentials()
+        return web.json_response({"cleared": True})
 
     async def session(self, request):
         return web.json_response({"authenticated": await self.browser.session(), "login_path": self.login_path})
@@ -209,7 +226,9 @@ class Server:
         app.add_routes([
             web.get("/", self.home), web.get("/websockify", self.websocket),
             web.get("/ui/status", self.ui_status), web.post("/ui/approve", self.approve),
-            web.post("/ui/open-login", self.open_login), web.get("/v1/info", self.info),
+            web.post("/ui/open-login", self.open_login),
+            web.post("/ui/credentials", self.credentials), web.post("/ui/credentials/clear", self.clear_credentials),
+            web.get("/v1/info", self.info),
             web.post("/v1/pair/start", self.pair_start), web.get("/v1/pair/{pairing_id}", self.pair_poll),
             web.get("/v1/session", self.session), web.post("/v1/session/open", self.open_login),
             web.get("/v1/locations", self.locations),

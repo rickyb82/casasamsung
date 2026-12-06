@@ -7,6 +7,7 @@ import logging
 import os
 import tempfile
 import time
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote, urljoin, urlsplit
@@ -65,6 +66,22 @@ class SamsungBrowser:
         self.definitions: dict[str, dict] = {}
         self._session_file = data_dir / "session.json"
         self._cookie_task = None
+        self.recovery_state = "idle"
+        self.recovery_reason = None
+        self._recovery_task = None
+        self._last_recovery = float("-inf")
+        self._recovery_temporary = False
+        self._manual_until = 0.0
+        self._manual_required = False
+        self._credentials_file = data_dir / "credentials.json"
+        self._credentials = {}
+        if self._credentials_file.exists():
+            try:
+                saved = json.loads(self._credentials_file.read_text())
+                if isinstance(saved, dict) and isinstance(saved.get("email"), str) and isinstance(saved.get("password"), str):
+                    self._credentials = saved
+            except (OSError, ValueError):
+                LOGGER.warning("Configurazione dell’accesso automatico illeggibile.")
 
     async def start(self) -> None:
         self.playwright = await async_playwright().start()
@@ -90,7 +107,7 @@ class SamsungBrowser:
                     await self.context.add_cookies(cookies)
             except (ValueError, KeyError, TypeError):
                 LOGGER.warning("Archivio della sessione illeggibile. Occorre un nuovo accesso.")
-        self.page = self.context.pages[0] if self.context.pages else await self.context.new_page()
+        await self.select_valid_page()
         try:
             await self.page.goto(ORIGIN + "/advanced", wait_until="domcontentloaded", timeout=45000)
         except Exception:
@@ -98,42 +115,252 @@ class SamsungBrowser:
         self._cookie_task = asyncio.create_task(self._save_loop())
 
     async def close(self) -> None:
+        if self._recovery_task:
+            self._recovery_task.cancel()
+            await asyncio.gather(self._recovery_task, return_exceptions=True)
         if self._cookie_task:
             self._cookie_task.cancel()
             await asyncio.gather(self._cookie_task, return_exceptions=True)
-        if self.context:
-            try:
-                await self.persist()
-            except Exception:
-                LOGGER.warning("Salvataggio della sessione alla chiusura non riuscito.")
         if self.playwright:
             await self.playwright.stop()
 
     async def persist(self) -> None:
+        if not self.authenticated:
+            return
         cookies = [c for c in await self.context.cookies() if samsung_cookie(c)]
-        atomic_json(self._session_file, cookies)
+        if cookies:
+            atomic_json(self._session_file, cookies)
 
     async def _save_loop(self) -> None:
         while True:
-            await asyncio.sleep(5)
+            await asyncio.sleep(30)
             try:
-                await self.persist()
+                await self.session()
             except Exception:
-                LOGGER.warning("Salvataggio locale della sessione non riuscito.")
+                LOGGER.info("Verifica periodica della sessione rinviata.")
+
+    async def select_valid_page(self):
+        pages = [page for page in self.context.pages if not page.is_closed()]
+        own = [page for page in pages if urlsplit(page.url).scheme == "https" and urlsplit(page.url).hostname == "my.smartthings.com"]
+        login = [page for page in pages if urlsplit(page.url).scheme == "https" and urlsplit(page.url).hostname in ("account.samsung.com", "account.smartthings.com")]
+        if own:
+            self.page = own[-1]
+        elif login:
+            self.page = self.page if self.page in login else login[-1]
+        elif self.page not in pages:
+            self.page = pages[-1] if pages else await self.context.new_page()
+        return self.page
+
+    def credentials_status(self) -> dict:
+        email = self._credentials.get("email", "")
+        local, _, domain = email.partition("@")
+        return {"configured": bool(email and self._credentials.get("password")),
+                "email": (local[:1] + "***@" + domain) if domain else "",
+                "blocked": self._credentials.get("blocked"),
+                "enabled": bool(self._credentials.get("enabled", True))}
+
+    async def save_credentials(self, email: str, password: str) -> None:
+        email = email.strip()
+        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email) or len(email) > 320:
+            raise ValueError("Indirizzo email non valido.")
+        if not password or len(password) > 1024:
+            raise ValueError("Password non valida.")
+        async with self.lock:
+            saved = {"email": email, "password": password, "enabled": True}
+            atomic_json(self._credentials_file, saved)
+            self._credentials = saved
+            self._manual_required = False
+            self._manual_until = 0
+            self._last_recovery = float("-inf")
+            self.recovery_state = "idle"
+            self.recovery_reason = None
+
+    async def clear_credentials(self) -> None:
+        async with self.lock:
+            self._credentials_file.unlink(missing_ok=True)
+            self._credentials = {}
+
+    def _block_credentials(self, reason: str) -> None:
+        self.recovery_state = "waiting_for_user"
+        self.recovery_reason = reason
+        self._manual_required = True
+        if self._credentials:
+            self._credentials["blocked"] = reason
+            atomic_json(self._credentials_file, self._credentials)
+
+    async def _recover_session(self) -> bool:
+        # Public operations hold self.lock; the task must never acquire it again.
+        if self._recovery_task and not self._recovery_task.done():
+            return await asyncio.shield(self._recovery_task)
+        if self._manual_required or time.monotonic() < self._manual_until:
+            self.recovery_state = "waiting_for_user"
+            return False
+        if time.monotonic() - self._last_recovery < 300:
+            if self._recovery_temporary:
+                raise WebsiteError("Ripristino della sessione rinviato: sito Samsung non raggiungibile.")
+            return False
+        self._last_recovery = time.monotonic()
+        self._recovery_temporary = False
+        self._recovery_task = asyncio.create_task(self._run_recovery())
+        try:
+            return await asyncio.shield(self._recovery_task)
+        except WebsiteError:
+            self._recovery_temporary = True
+            self.recovery_state = "temporarily_unavailable"
+            raise
+
+    async def _login_observation(self, page) -> str:
+        # Inspect visible UI only. Never return page text or form values.
+        return await page.evaluate("""() => {
+          const visible=e=>!!e && getComputedStyle(e).visibility!=='hidden' && getComputedStyle(e).display!=='none' && !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);
+          const inView=e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom>0&&r.right>0&&r.top<innerHeight&&r.left<innerWidth;};
+          const text=(document.body?.innerText||'').toLowerCase();
+          if ([...document.querySelectorAll('iframe')].some(e=>visible(e)&&inView(e)&&/recaptcha.*(?:bframe|challenge)|hcaptcha.*challenge/i.test(e.src))) return 'captcha';
+          if ([...document.querySelectorAll('input[autocomplete="one-time-code"],input[name*="otp" i],input[id*="verificationCode" i]')].some(visible) || /two-step verification|two-factor authentication|verifica in due passaggi|verifica in due fasi|codice di verifica|verification code|approv[ae].*(?:telefono|phone)/.test(text)) return 'verification';
+          if (/incorrect password|password is incorrect|password non corretta|password errata|id or password.*incorrect|email.*password.*(?:invalid|not match)/.test(text)) return 'incorrect_password';
+          if ([...document.querySelectorAll('input[type="password"]')].some(visible)) return 'password';
+          if ([...document.querySelectorAll('input[type="email"],input[autocomplete="username"],input[name="loginId"],input[id="iptLgnPlnID"],input[id="account"]')].some(visible)) return 'email';
+          return 'unknown';
+        }""")
+
+    async def _fill_credentials(self, page) -> bool:
+        saved = self._credentials
+        if not saved.get("email") or not saved.get("password") or not saved.get("enabled", True):
+            return False
+        if saved.get("blocked"):
+            self._block_credentials(saved["blocked"])
+            return False
+        if time.time() - saved.get("last_attempt", 0) < 300:
+            return False
+        # Store before interacting so restart/cancellation cannot submit in a loop.
+        saved["last_attempt"] = time.time()
+        atomic_json(self._credentials_file, saved)
+        email_sent = password_sent = False
+        for _ in range(25):
+            if self._manual_required or time.monotonic() < self._manual_until:
+                return False
+            if page.is_closed():
+                return False
+            host = urlsplit(page.url).hostname
+            if urlsplit(page.url).scheme == "https" and host == "my.smartthings.com":
+                return True
+            if urlsplit(page.url).scheme != "https" or host != "account.samsung.com":
+                await asyncio.sleep(1)
+                continue
+            observed = await self._login_observation(page)
+            if observed in ("captcha", "verification", "incorrect_password"):
+                self._block_credentials(observed)
+                return False
+            if observed == "email" and not email_sent:
+                field = page.locator('input[type="email"]:visible,input[autocomplete="username"]:visible,input[name="loginId"]:visible,input[id="iptLgnPlnID"]:visible,input[id="account"]:visible').first
+                await field.fill(saved["email"], timeout=5000)
+                email_sent = True
+                # Samsung can display email and password on the same form.
+                if await page.locator('input[type="password"]:visible').count():
+                    continue
+                button = page.get_by_role("button", name=re.compile(r"^(next|avanti|successivo|continua|continue)$", re.I)).first
+                await button.click(timeout=5000)
+            elif observed == "password" and not password_sent:
+                email_field = page.locator('input[type="email"]:visible,input[autocomplete="username"]:visible,input[name="loginId"]:visible,input[id="iptLgnPlnID"]:visible,input[id="account"]:visible')
+                if await email_field.count() and not email_sent:
+                    await email_field.first.fill(saved["email"], timeout=5000)
+                    email_sent = True
+                await page.locator('input[type="password"]:visible').first.fill(saved["password"], timeout=5000)
+                password_sent = True
+                button = page.get_by_role("button", name=re.compile(r"^(sign in|log in|login|accedi|accedere)$", re.I)).first
+                await button.click(timeout=5000)
+            await asyncio.sleep(1)
+        if password_sent:
+            self._block_credentials("interaction_required")
+        return False
+
+    async def _run_recovery(self) -> bool:
+        self.recovery_state = "recovering"
+        self.recovery_reason = None
+        try:
+            await self.select_valid_page()
+            await self.page.goto(ORIGIN + "/advanced", wait_until="domcontentloaded", timeout=30000)
+            # Give Samsung SSO its redirects before considering credentials.
+            for _ in range(12):
+                await self.select_valid_page()
+                if urlsplit(self.page.url).hostname == "my.smartthings.com":
+                    try:
+                        await self._request_once(ROOT + "locations")
+                        await self.persist()
+                        return True
+                    except SessionRequired:
+                        pass
+                if urlsplit(self.page.url).hostname == "account.samsung.com":
+                    break
+                await asyncio.sleep(1)
+            login_pages = [p for p in self.context.pages if not p.is_closed()
+                           and urlsplit(p.url).hostname == "account.samsung.com"]
+            if login_pages:
+                self.page = login_pages[-1]
+                try:
+                    await self._fill_credentials(self.page)
+                except Exception:
+                    # Changed/unsupported forms must not cause repeated submissions.
+                    if self._credentials.get("last_attempt"):
+                        self._block_credentials("interaction_required")
+                    raise WebsiteError("La pagina Samsung richiede un controllo nell’add-on.") from None
+                await self.select_valid_page()
+                try:
+                    await self._request_once(ROOT + "locations")
+                    await self.persist()
+                    return True
+                except SessionRequired:
+                    pass
+            self.recovery_state = "waiting_for_user"
+            self.recovery_reason = self.recovery_reason or "login_required"
+            # A form stays untouched until explicit user action/settings update.
+            self._manual_required = True
+            return False
+        except WebsiteError:
+            raise
+        except Exception as error:
+            raise WebsiteError("Ripristino automatico temporaneamente non disponibile.") from error
 
     async def open_login(self) -> None:
+        self._manual_until = time.monotonic() + 900
+        self._manual_required = True
         async with self.lock:
             try:
+                await self.select_valid_page()
+                if urlsplit(self.page.url).hostname == "my.smartthings.com":
+                    try:
+                        await self._request_once(ROOT + "locations")
+                        await self.persist()
+                        await self.page.bring_to_front()
+                        return
+                    except SessionRequired:
+                        pass
+                if urlsplit(self.page.url).hostname == "account.samsung.com":
+                    self.recovery_state = "waiting_for_user"
+                    await self.page.bring_to_front()
+                    return
                 await self.page.goto(ORIGIN + "/advanced", wait_until="domcontentloaded", timeout=45000)
             except Exception as error:
                 raise WebsiteError("Apertura del sito Samsung non riuscita.") from error
 
     def _check_origin(self) -> None:
-        if not self.page or urlsplit(self.page.url).netloc != "my.smartthings.com":
+        if not self.page or urlsplit(self.page.url).scheme != "https" or urlsplit(self.page.url).netloc != "my.smartthings.com":
             self.authenticated = False
             raise SessionRequired("Apri Accesso Samsung nell’add-on e completa l’accesso.")
 
     async def _request(self, path: str, body: dict | None = None) -> dict:
+        try:
+            return await self._request_once(path, body)
+        except SessionRequired:
+            recovered = await self._recover_session()
+            if recovered:
+                if body is not None:
+                    raise WebsiteError("Sessione ripristinata. Verifica lo stato prima di un nuovo invio del comando.")
+                return await self._request_once(path)
+            raise
+
+    async def _request_once(self, path: str, body: dict | None = None) -> dict:
+        await self.select_valid_page()
         self._check_origin()
         try:
             result = await self.page.evaluate(
@@ -168,6 +395,13 @@ class SamsungBrowser:
         if result.get("error"):
             raise WebsiteError(result["error"])
         self.authenticated = True
+        if self._credentials.get("blocked") in ("verification", "captcha"):
+            self._credentials.pop("blocked", None)
+            atomic_json(self._credentials_file, self._credentials)
+        self.recovery_state = "authenticated"
+        self.recovery_reason = None
+        self._manual_required = False
+        self._manual_until = 0.0
         return result["data"]
 
     async def _items(self, path: str) -> list[dict]:

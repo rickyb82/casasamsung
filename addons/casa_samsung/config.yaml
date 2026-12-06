@@ -1,5 +1,5 @@
 name: Casa Samsung
-version: 1.0.2
+version: 1.0.4
 slug: casa_samsung
 description: Accesso Samsung, dispositivi e comandi tramite sessione web persistente
 arch:

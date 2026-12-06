@@ -11,6 +11,10 @@
   #pair { margin:0 24px 16px; padding:16px; background:#fff; border-radius:10px }
   iframe { display:block; width:100%; height:calc(100vh - 100px); border:0; background:#fff }
   #error { color:#b02027 }
+  details { margin:0 24px 12px; padding:12px; background:white; border-radius:8px }
+  form { display:flex; flex-wrap:wrap; gap:12px; align-items:end; margin:12px 0 }
+  label { display:grid; gap:4px } input { font:inherit; padding:8px; max-width:80vw }
+  small { display:block; max-width:900px }
 </style>
 <header>
   <div><h1>Accesso Samsung</h1><p id="status">Verifica della sessione…</p></div>
@@ -20,13 +24,21 @@
 <section id="pair" hidden>
   <p id="pairText"></p><button id="approve">Approva Home Assistant</button>
 </section>
+<details><summary>Accesso automatico</summary>
+  <p id="saved">Nessuna credenziale salvata.</p>
+  <small>La sessione viene conservata automaticamente. Puoi salvare anche email e password in questo add-on per ripetere l’accesso. Sono conservate sul server Home Assistant in un file privato. Verifiche in due passaggi e CAPTCHA richiedono il tuo intervento nella pagina Samsung.</small>
+  <form id="credentials"><label>Email Samsung<input id="email" type="email" autocomplete="username" required></label>
+  <label>Password Samsung<input id="password" type="password" autocomplete="current-password" required></label>
+  <button type="submit">Salva per l’accesso automatico</button><button type="button" id="forget">Elimina credenziali</button></form>
+</details>
 <iframe id="browser" title="Browser Samsung dell’add-on"></iframe>
 <script>
 const csrf='__CSRF__';
 const base=new URL('.',location.href).pathname;
 document.querySelector('#browser').src='novnc/vnc.html?autoconnect=1&resize=remote&path='+encodeURIComponent(base+'websockify');
-async function post(path) {
-  const response=await fetch(path,{method:'POST',headers:{'X-Casa-CSRF':csrf}});
+async function post(path,body) {
+  const response=await fetch(path,{method:'POST',headers:{'X-Casa-CSRF':csrf,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+  if(response.status===403) throw Error('Ricarica la pagina dell’add-on e riprova: il collegamento è cambiato dopo un riavvio.');
   if(!response.ok) throw Error('Operazione non riuscita. Riprova.');
 }
 async function update() {
@@ -34,7 +46,10 @@ async function update() {
     const response=await fetch('ui/status',{cache:'no-store'});
     if(!response.ok) throw Error('Verifica della sessione non disponibile.');
     const state=await response.json();
-    document.querySelector('#status').textContent=state.authenticated?'Sessione attiva. Puoi tornare alla configurazione di Home Assistant.':'Completa l’accesso nella pagina Samsung qui sotto.';
+    const reasons={verification:'Samsung richiede una verifica in due passaggi.',captcha:'Completa il CAPTCHA di Samsung.',incorrect_password:'Samsung ha rifiutato la password salvata. Correggila per riattivare l’accesso automatico.',interaction_required:'Completa l’accesso nella pagina Samsung.'};
+    document.querySelector('#status').textContent=state.authenticated?'Sessione attiva. Puoi tornare alla configurazione di Home Assistant.':state.recovery==='recovering'?'Ripristino automatico della sessione…':(reasons[state.reason]||'Completa l’accesso nella pagina Samsung qui sotto.');
+    const creds=state.credentials;
+    document.querySelector('#saved').textContent=creds.configured?'Credenziali salvate per '+creds.email+(creds.blocked?' · accesso automatico sospeso: completa la verifica o salva nuovamente le credenziali.':'.'):'Nessuna credenziale salvata.';
     document.querySelector('#pair').hidden=!state.pairing;
     if(state.pairing)document.querySelector('#pairText').textContent='Richiesta di '+state.pairing.name+' · codice '+state.pairing.code+'. Confrontalo con Home Assistant prima di approvare.';
     document.querySelector('#error').textContent='';
@@ -42,6 +57,13 @@ async function update() {
 }
 document.querySelector('#open').onclick=()=>post('ui/open-login').catch(e=>document.querySelector('#error').textContent=e.message);
 document.querySelector('#approve').onclick=()=>post('ui/approve').then(update).catch(e=>document.querySelector('#error').textContent=e.message);
+document.querySelector('#credentials').onsubmit=async event=>{
+  event.preventDefault();
+  const password=document.querySelector('#password');
+  try { await post('ui/credentials',{email:document.querySelector('#email').value,password:password.value}); password.value=''; await update(); }
+  catch(error) { document.querySelector('#error').textContent=error.message; }
+};
+document.querySelector('#forget').onclick=()=>post('ui/credentials/clear').then(update).catch(e=>document.querySelector('#error').textContent=e.message);
 update();setInterval(update,5000);
 </script>
 </html>
