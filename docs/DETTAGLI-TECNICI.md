@@ -27,7 +27,7 @@ La versione 1.0.3 dell’integrazione contiene la correzione del cambio modalit�
 
 La temperatura impostata viene applicata quando il climatizzatore è in una modalità che gestisce il setpoint, come riscaldamento o raffrescamento. In sola ventilazione il dispositivo può mantenere il valore memorizzato. L’impostazione della temperatura e della velocità non aggiunge un comando di accensione.
 
-Questo pacchetto contiene l’integrazione **1.0.5** e l’add-on **1.0.4**. Il browser e i dati dell’add-on rimangono nella sua cartella persistente durante l’aggiornamento.
+Questo pacchetto contiene l’integrazione **1.0.6** e l’add-on **1.0.6**. Il browser e i dati dell’add-on rimangono nella sua cartella persistente durante l’aggiornamento.
 
 ## Comandi avanzati
 
@@ -72,3 +72,19 @@ Il container ARM64 è stato costruito e avviato sul Mac. Sono state verificate l
 La suite Python su Home Assistant Core 2026.12.0 comprende 73 test per selezione dinamica delle case, stati e comandi climate, errori HTTP, ricevute dei comandi e invio singolo, salvataggio privato del file, notifiche di nuova autenticazione e isolamento del websocket noVNC dalle richieste cross-site. L’estensione ai dispositivi è stata verificata anche con il riscontro reale del frigorifero, includendo temperature, porte, limiti dei vani, componenti disabilitati e controllo delle fabbriche di entità dopo nuovi aggiornamenti. I dati del riscontro restano nei file di lavoro locali. Sette dei test riproducono un apparecchio che conferma il comando ma ignora i cambi modalità da spento, verificano l’ordine accensione-modalità e controllano gli errori senza ripetere i comandi. Nel collaudo operativo sono stati verificati cambio modalità e velocità a dispositivo acceso, impostazione della temperatura in riscaldamento e ripristino dello stato iniziale. Ventuno test aggiuntivi verificano recupero SSO, selezione della finestra corretta, concorrenza, pausa dei tentativi, distinzione degli errori di rete, mancata ripetizione dei comandi e gestione privata delle credenziali. La compilazione automatica del modulo è verificata anche nel Chromium ARM64 con una riproduzione locale dei due passi osservati sul sito Samsung, compreso il normale reCAPTCHA invisibile; non è stata provata con credenziali reali. Al primo utilizzo, completa l’accesso Samsung e verifica la rilettura dopo il riavvio dell’add-on sulla tua installazione Home Assistant. Il contenitore di prova usa un profilo browser proprio.
 
 [Entità climate di Home Assistant](https://contributors.home-assistant.io/core/entities/climate/) · [Configurazione e autenticazione delle integrazioni](https://contributors.home-assistant.io/core/integrations/config-flow/)
+
+
+## Recupero dei collegamenti di accesso scaduti (1.0.6)
+
+Samsung può lasciare il browser su un collegamento `/api/auths/.../url` la cui chiave non è più valida. La versione 1.0.4 poteva memorizzare un generico `interaction_required` e sospendere definitivamente i tentativi. La versione 1.0.6 rimuove quel vecchio blocco temporaneo all’avvio, conserva le credenziali e avvia un nuovo flusso dal sito quando riconosce il collegamento scaduto.
+
+Timeout e navigazioni incomplete restano ritentabili. Le interazioni con i moduli sono distanziate di almeno cinque minuti e limitate a tre tentativi in un’ora; il limite è salvato prima dell’interazione e sopravvive ai riavvii. Password rifiutata, verifica in due passaggi e CAPTCHA continuano a sospendere l’automazione. L’apertura manuale della pagina riserva il browser all’utente per quindici minuti; non lascia un blocco permanente.
+
+La risposta autenticata `/v1/session` include stato del recupero, motivo e soli indicatori delle credenziali, senza email o password. L’interfaccia distingue una pausa temporanea dalla richiesta di una verifica. I comandi ai dispositivi continuano a non essere ripetuti automaticamente.
+
+La regressione del recupero è pubblicata in `tests/test_automatic_login.py` e usa esclusivamente dati di prova. Per eseguirla in un ambiente Python dedicato:
+
+```sh
+python -m pip install -r requirements-test.txt
+python -m pytest -q tests/test_automatic_login.py
+```

@@ -24,6 +24,8 @@ L’app prova prima la sessione esistente, quindi, se necessario, le credenziali
 
 Se Samsung richiede verifica in due passaggi, CAPTCHA o rifiuta la password, l’accesso automatico si sospende e Home Assistant mostra **Casa Samsung · accesso richiesto**. Completa la verifica oppure correggi e salva nuovamente le credenziali.
 
+Un collegamento di accesso scaduto o una navigazione incompleta non sospendono definitivamente il recupero: l’app riprova con tentativi distanziati di almeno cinque minuti e al massimo tre interazioni con i moduli in un’ora. Il limite viene conservato anche dopo un riavvio.
+
 ## Aggiornamenti e funzionamento
 
 Aggiorna questa app dalla sua pagina Home Assistant e l’integrazione da HACS. Le versioni possono differire. Il normale aggiornamento conserva i dati persistenti; non serve disinstallare l’app.

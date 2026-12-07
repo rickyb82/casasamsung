@@ -46,10 +46,10 @@ async function update() {
     const response=await fetch('ui/status',{cache:'no-store'});
     if(!response.ok) throw Error('Verifica della sessione non disponibile.');
     const state=await response.json();
-    const reasons={verification:'Samsung richiede una verifica in due passaggi.',captcha:'Completa il CAPTCHA di Samsung.',incorrect_password:'Samsung ha rifiutato la password salvata. Correggila per riattivare l’accesso automatico.',interaction_required:'Completa l’accesso nella pagina Samsung.'};
+    const reasons={verification:'Samsung richiede una verifica in due passaggi.',captcha:'Completa il CAPTCHA di Samsung.',incorrect_password:'Samsung ha rifiutato la password salvata. Correggila per riattivare l’accesso automatico.',interaction_required:'Completa l’accesso nella pagina Samsung.',expired_login_flow:'Il collegamento Samsung è scaduto. Verrà aperto un nuovo accesso automaticamente.',login_not_completed:'Accesso non ancora completato. Il recupero automatico verrà riprovato.',login_cooldown:'Accesso automatico in attesa: tentativi distanziati di almeno cinque minuti, massimo tre in un’ora.',login_page_unavailable:'Pagina Samsung temporaneamente non disponibile. Il recupero verrà riprovato.'};
     document.querySelector('#status').textContent=state.authenticated?'Sessione attiva. Puoi tornare alla configurazione di Home Assistant.':state.recovery==='recovering'?'Ripristino automatico della sessione…':(reasons[state.reason]||'Completa l’accesso nella pagina Samsung qui sotto.');
     const creds=state.credentials;
-    document.querySelector('#saved').textContent=creds.configured?'Credenziali salvate per '+creds.email+(creds.blocked?' · accesso automatico sospeso: completa la verifica o salva nuovamente le credenziali.':'.'):'Nessuna credenziale salvata.';
+    document.querySelector('#saved').textContent=creds.configured?'Credenziali salvate per '+creds.email+(creds.blocked?' · '+(reasons[creds.blocked]||'Accesso automatico sospeso: controlla la pagina Samsung.') :'.'):'Nessuna credenziale salvata.';
     document.querySelector('#pair').hidden=!state.pairing;
     if(state.pairing)document.querySelector('#pairText').textContent='Richiesta di '+state.pairing.name+' · codice '+state.pairing.code+'. Confrontalo con Home Assistant prima di approvare.';
     document.querySelector('#error').textContent='';

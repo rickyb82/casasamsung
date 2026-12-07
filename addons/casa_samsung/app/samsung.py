@@ -80,6 +80,11 @@ class SamsungBrowser:
                 saved = json.loads(self._credentials_file.read_text())
                 if isinstance(saved, dict) and isinstance(saved.get("email"), str) and isinstance(saved.get("password"), str):
                     self._credentials = saved
+                    # Older releases persisted navigation/timeouts as permanent blocks.
+                    # Only an actual challenge or rejected password requires the user.
+                    if saved.get("blocked") == "interaction_required":
+                        saved.pop("blocked")
+                        atomic_json(self._credentials_file, saved)
             except (OSError, ValueError):
                 LOGGER.warning("Configurazione dell’accesso automatico illeggibile.")
 
@@ -187,6 +192,27 @@ class SamsungBrowser:
         if self._credentials:
             self._credentials["blocked"] = reason
             atomic_json(self._credentials_file, self._credentials)
+        LOGGER.info("Accesso automatico sospeso: %s", reason)
+
+    def _defer_recovery(self, reason: str) -> None:
+        self.recovery_state = "retry_pending"
+        self.recovery_reason = reason
+        self._manual_required = False
+        LOGGER.info("Recupero accesso rinviato: %s", reason)
+
+    def _begin_login_attempt(self) -> bool:
+        now = time.time()
+        attempts = [stamp for stamp in self._credentials.get("attempts", [])
+                    if isinstance(stamp, (int, float)) and now - 3600 < stamp <= now]
+        if now - self._credentials.get("last_attempt", 0) < 300 or len(attempts) >= 3:
+            self._defer_recovery("login_cooldown")
+            return False
+        # Persist before the first form interaction, including across restarts.
+        self._credentials["attempts"] = [*attempts, now]
+        self._credentials["last_attempt"] = now
+        atomic_json(self._credentials_file, self._credentials)
+        LOGGER.info("Avviato un tentativo di accesso automatico Samsung.")
+        return True
 
     async def _recover_session(self) -> bool:
         # Public operations hold self.lock; the task must never acquire it again.
@@ -215,6 +241,7 @@ class SamsungBrowser:
           const visible=e=>!!e && getComputedStyle(e).visibility!=='hidden' && getComputedStyle(e).display!=='none' && !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);
           const inView=e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom>0&&r.right>0&&r.top<innerHeight&&r.left<innerWidth;};
           const text=(document.body?.innerText||'').toLowerCase();
+          if (location.pathname.startsWith('/api/auths/') && /the key is invalid/.test(text)) return 'expired_flow';
           if ([...document.querySelectorAll('iframe')].some(e=>visible(e)&&inView(e)&&/recaptcha.*(?:bframe|challenge)|hcaptcha.*challenge/i.test(e.src))) return 'captcha';
           if ([...document.querySelectorAll('input[autocomplete="one-time-code"],input[name*="otp" i],input[id*="verificationCode" i]')].some(visible) || /two-step verification|two-factor authentication|verifica in due passaggi|verifica in due fasi|codice di verifica|verification code|approv[ae].*(?:telefono|phone)/.test(text)) return 'verification';
           if (/incorrect password|password is incorrect|password non corretta|password errata|id or password.*incorrect|email.*password.*(?:invalid|not match)/.test(text)) return 'incorrect_password';
@@ -230,12 +257,8 @@ class SamsungBrowser:
         if saved.get("blocked"):
             self._block_credentials(saved["blocked"])
             return False
-        if time.time() - saved.get("last_attempt", 0) < 300:
-            return False
-        # Store before interacting so restart/cancellation cannot submit in a loop.
-        saved["last_attempt"] = time.time()
-        atomic_json(self._credentials_file, saved)
         email_sent = password_sent = False
+        attempt_started = False
         for _ in range(25):
             if self._manual_required or time.monotonic() < self._manual_until:
                 return False
@@ -251,6 +274,13 @@ class SamsungBrowser:
             if observed in ("captcha", "verification", "incorrect_password"):
                 self._block_credentials(observed)
                 return False
+            if observed == "expired_flow":
+                self._defer_recovery("expired_login_flow")
+                return False
+            if observed in ("email", "password") and not attempt_started:
+                if not self._begin_login_attempt():
+                    return False
+                attempt_started = True
             if observed == "email" and not email_sent:
                 field = page.locator('input[type="email"]:visible,input[autocomplete="username"]:visible,input[name="loginId"]:visible,input[id="iptLgnPlnID"]:visible,input[id="account"]:visible').first
                 await field.fill(saved["email"], timeout=5000)
@@ -271,50 +301,58 @@ class SamsungBrowser:
                 await button.click(timeout=5000)
             await asyncio.sleep(1)
         if password_sent:
-            self._block_credentials("interaction_required")
+            self._defer_recovery("login_not_completed")
         return False
 
     async def _run_recovery(self) -> bool:
         self.recovery_state = "recovering"
         self.recovery_reason = None
         try:
-            await self.select_valid_page()
-            await self.page.goto(ORIGIN + "/advanced", wait_until="domcontentloaded", timeout=30000)
-            # Give Samsung SSO its redirects before considering credentials.
-            for _ in range(12):
+            # A Samsung /api/auths/.../url key can expire while the browser is idle.
+            # Start a new website flow once; never replay a submitted form here.
+            for flow_attempt in range(2):
                 await self.select_valid_page()
-                if urlsplit(self.page.url).hostname == "my.smartthings.com":
+                await self.page.goto(ORIGIN + "/advanced", wait_until="domcontentloaded", timeout=30000)
+                # Give Samsung SSO its redirects before considering credentials.
+                for _ in range(12):
+                    await self.select_valid_page()
+                    if urlsplit(self.page.url).hostname == "my.smartthings.com":
+                        try:
+                            await self._request_once(ROOT + "locations")
+                            await self.persist()
+                            return True
+                        except SessionRequired:
+                            pass
+                    if urlsplit(self.page.url).hostname == "account.samsung.com":
+                        break
+                    await asyncio.sleep(1)
+                login_pages = [p for p in self.context.pages if not p.is_closed()
+                               and urlsplit(p.url).hostname == "account.samsung.com"]
+                if login_pages:
+                    self.page = login_pages[-1]
+                    try:
+                        await self._fill_credentials(self.page)
+                    except Exception:
+                        self._defer_recovery("login_page_unavailable")
+                        raise WebsiteError("Pagina Samsung temporaneamente non disponibile; il recupero sarà riprovato.") from None
+                    await self.select_valid_page()
                     try:
                         await self._request_once(ROOT + "locations")
                         await self.persist()
                         return True
                     except SessionRequired:
                         pass
-                if urlsplit(self.page.url).hostname == "account.samsung.com":
-                    break
-                await asyncio.sleep(1)
-            login_pages = [p for p in self.context.pages if not p.is_closed()
-                           and urlsplit(p.url).hostname == "account.samsung.com"]
-            if login_pages:
-                self.page = login_pages[-1]
-                try:
-                    await self._fill_credentials(self.page)
-                except Exception:
-                    # Changed/unsupported forms must not cause repeated submissions.
-                    if self._credentials.get("last_attempt"):
-                        self._block_credentials("interaction_required")
-                    raise WebsiteError("La pagina Samsung richiede un controllo nell’add-on.") from None
-                await self.select_valid_page()
-                try:
-                    await self._request_once(ROOT + "locations")
-                    await self.persist()
-                    return True
-                except SessionRequired:
-                    pass
-            self.recovery_state = "waiting_for_user"
-            self.recovery_reason = self.recovery_reason or "login_required"
-            # A form stays untouched until explicit user action/settings update.
-            self._manual_required = True
+                if self.recovery_reason == "expired_login_flow" and flow_attempt == 0:
+                    continue
+                break
+            if self._credentials.get("blocked"):
+                self._block_credentials(self._credentials["blocked"])
+            elif self._credentials.get("email") and self._credentials.get("password"):
+                self._defer_recovery(self.recovery_reason or "login_not_completed")
+            else:
+                self.recovery_state = "waiting_for_user"
+                self.recovery_reason = "login_required"
+                self._manual_required = True
             return False
         except WebsiteError:
             raise
@@ -323,7 +361,6 @@ class SamsungBrowser:
 
     async def open_login(self) -> None:
         self._manual_until = time.monotonic() + 900
-        self._manual_required = True
         async with self.lock:
             try:
                 await self.select_valid_page()
@@ -395,7 +432,7 @@ class SamsungBrowser:
         if result.get("error"):
             raise WebsiteError(result["error"])
         self.authenticated = True
-        if self._credentials.get("blocked") in ("verification", "captcha"):
+        if self._credentials.get("blocked") in ("verification", "captcha", "interaction_required"):
             self._credentials.pop("blocked", None)
             atomic_json(self._credentials_file, self._credentials)
         self.recovery_state = "authenticated"

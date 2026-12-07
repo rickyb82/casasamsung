@@ -1,7 +1,7 @@
 {
   "domain": "casa_samsung",
   "name": "Casa Samsung",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "config_flow": true,
   "documentation": "https://github.com/rickyb82/casasamsung",
   "issue_tracker": "https://github.com/rickyb82/casasamsung/issues",

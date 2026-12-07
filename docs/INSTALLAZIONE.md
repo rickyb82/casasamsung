@@ -97,7 +97,7 @@ Per controllare la persistenza della sessione, riavvia l’app Casa Samsung dall
 - **Integrazione:** aggiorna Casa Samsung in HACS e riavvia Home Assistant quando richiesto.
 - **App / add-on:** aggiorna Casa Samsung da **Impostazioni → App**. Il normale aggiornamento conserva profilo e sessione nei dati persistenti.
 
-Le versioni possono differire: questa pubblicazione comprende integrazione **1.0.5** e add-on **1.0.4**. Non occorre disinstallare l’add-on per aggiornarlo.
+Le versioni possono differire: questa pubblicazione comprende integrazione **1.0.6** e add-on **1.0.6**. Non occorre disinstallare l’add-on per aggiornarlo.
 
 ## Problemi comuni
 

@@ -66,7 +66,7 @@ class Server:
 
     async def info(self, request):
         return web.json_response({"id": self.settings["id"], "name": "Casa Samsung",
-                                  "version": "1.0.4", "requires_internet": True,
+                                  "version": "1.0.6", "requires_internet": True,
                                   "transport": "smartthings_web", "login_path": self.login_path})
 
     async def pair_start(self, request):
@@ -133,7 +133,13 @@ class Server:
         return web.json_response({"cleared": True})
 
     async def session(self, request):
-        return web.json_response({"authenticated": await self.browser.session(), "login_path": self.login_path})
+        authenticated = await self.browser.session()
+        status = self.browser.credentials_status()
+        return web.json_response({"authenticated": authenticated, "login_path": self.login_path,
+                                  "recovery": self.browser.recovery_state,
+                                  "reason": self.browser.recovery_reason,
+                                  "credentials": {key: status[key] for key in ("configured", "blocked", "enabled")}},
+                                 headers={"Cache-Control": "no-store"})
 
     async def open_login(self, request):
         await self.browser.open_login()

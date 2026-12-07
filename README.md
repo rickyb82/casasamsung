@@ -50,4 +50,4 @@ La disponibilità dipende dal modello e dai dati restituiti da Samsung. Alcune e
 - [Release e download](https://github.com/rickyb82/casasamsung/releases/latest)
 - [Segnalazioni](https://github.com/rickyb82/casasamsung/issues)
 
-Versioni attuali: integrazione **1.0.5**, add-on **1.0.4**. Si aggiornano separatamente. Casa Samsung è un progetto indipendente, non un’integrazione ufficiale Samsung.
+Versioni attuali: integrazione **1.0.6**, add-on **1.0.6**. Si aggiornano separatamente. Casa Samsung è un progetto indipendente, non un’integrazione ufficiale Samsung.
