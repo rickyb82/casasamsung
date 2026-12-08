@@ -6,13 +6,13 @@ Questa guida usa l’interfaccia di Home Assistant: non occorre copiare cookie, 
 
 ## Prima di iniziare
 
-Servono Home Assistant OS con Core **2026.12.0 o successivo**, HACS già configurato, accesso amministratore e un account Samsung con i dispositivi già visibili in SmartThings. L’add-on supporta sistemi **ARM64/aarch64** e **AMD64**. Il flusso è previsto anche per installazioni Supervised esistenti; l’installazione descritta richiede Supervisor e lo Store delle App.
+Servono Home Assistant OS con Core **2026.12.0 o successivo**, HACS/MARKETPLACE già configurato, accesso amministratore e un account Samsung con i dispositivi già visibili in SmartThings. L’add-on supporta sistemi **ARM64/aarch64** e **AMD64**. Il flusso è previsto anche per installazioni Supervised esistenti; l’installazione descritta richiede Supervisor e lo Store delle App.
 
-Se non hai ancora HACS, segui la sua [guida ufficiale](https://hacs.dev/docs/use/download/download/), poi torna qui.
+Se non hai ancora HACS/MARKETPLACE, segui la sua [guida ufficiale](https://HACS/MARKETPLACE.dev/docs/use/download/download/), poi torna qui.
 
 | Parte | Dove si installa | A cosa serve |
 |---|---|---|
-| Integrazione Casa Samsung | HACS | Crea dispositivi ed entità in Home Assistant |
+| Integrazione Casa Samsung | HACS/MARKETPLACE | Crea dispositivi ed entità in Home Assistant |
 | App / add-on Casa Samsung | Store delle App | Mostra il login Samsung e conserva la sessione |
 
 Il repository da usare in entrambi i punti è:
@@ -21,16 +21,16 @@ Il repository da usare in entrambi i punti è:
 https://github.com/rickyb82/casasamsung
 ```
 
-## 1. Installa l’integrazione da HACS
+## 1. Installa l’integrazione da HACS/MARKETPLACE
 
-1. Apri **HACS** dalla barra laterale.
+1. Apri **HACS/MARKETPLACE** dalla barra laterale.
 2. Apri il menu **⋮ → Repository personalizzati**.
 3. Incolla l’URL del repository e scegli il tipo **Integrazione**.
 4. Premi **Aggiungi**, cerca **Casa Samsung** e aprila.
 5. Premi **Scarica / Download** e scegli l’ultima versione stabile.
 6. Riavvia Home Assistant quando richiesto e attendi che torni disponibile.
 
-Il progetto si installa come repository personalizzato HACS: non occorre trovarlo nell’elenco predefinito. Riferimento: [repository personalizzati HACS](https://hacs.dev/docs/faq/custom_repositories/).
+Il progetto si installa come repository personalizzato HACS/MARKETPLACE: non occorre trovarlo nell’elenco predefinito. Riferimento: [repository personalizzati HACS/MARKETPLACE](https://HACS/MARKETPLACE.dev/docs/faq/custom_repositories/).
 
 ## 2. Installa e avvia l’app Casa Samsung
 
@@ -94,7 +94,7 @@ Per controllare la persistenza della sessione, riavvia l’app Casa Samsung dall
 
 ## Aggiornamenti
 
-- **Integrazione:** aggiorna Casa Samsung in HACS e riavvia Home Assistant quando richiesto.
+- **Integrazione:** aggiorna Casa Samsung in HACS/MARKETPLACE/Marketplace e riavvia Home Assistant quando richiesto.
 - **App / add-on:** aggiorna Casa Samsung da **Impostazioni → App**. Il normale aggiornamento conserva profilo e sessione nei dati persistenti.
 
 Le versioni possono differire: questa pubblicazione comprende integrazione **1.0.6** e add-on **1.0.6**. Non occorre disinstallare l’add-on per aggiornarlo.
@@ -103,9 +103,9 @@ Le versioni possono differire: questa pubblicazione comprende integrazione **1.0
 
 | Problema | Cosa controllare |
 |---|---|
-| Non compare in HACS | URL corretto, tipo Integrazione e aggiunta nel menu Repository personalizzati |
-| Non compare fra le integrazioni | Download HACS completato, Home Assistant riavviato e pagina ricaricata |
-| Non compare nello Store delle App | Aggiungi il repository anche nello Store: aggiungerlo a HACS non basta |
+| Non compare in HACS/MARKETPLACE | URL corretto, tipo Integrazione e aggiunta nel menu Repository personalizzati |
+| Non compare fra le integrazioni | Download HACS/MARKETPLACE completato, Home Assistant riavviato e pagina ricaricata |
+| Non compare nello Store delle App | Aggiungi il repository anche nello Store: aggiungerlo a HACS/MARKETPLACE non basta |
 | Non si collega all’add-on | App installata e avviata; riprova il rilevamento dopo l’avvio |
 | L’elenco case non arriva | Completa il login, controlla Internet e usa Riprova nel flusso |
 | Manca una casa | Deve essere visibile nello stesso account; aggiungila con Aggiungi hub |
@@ -118,6 +118,6 @@ Per una segnalazione usa le [issue del repository](https://github.com/rickyb82/c
 
 ## Come funziona oggi
 
-Casa Samsung usa la sessione del sito SmartThings e richiede Internet. Non serve un Mac acceso né un telefono collegato per il normale funzionamento; Samsung può richiedere un altro dispositivo per una verifica di accesso. Il controllo diretto locale dei MIM-H04EN non è incluso.
+Casa Samsung usa la sessione del sito SmartThings e richiede Internet. Non serve un Mac/PC acceso né un telefono collegato per il normale funzionamento; Samsung può richiedere un altro dispositivo per una verifica di accesso. Il controllo diretto locale non sono inclusi.
 
 [Torna al progetto](../README.md) · [Dettagli tecnici e comandi avanzati](DETTAGLI-TECNICI.md)
